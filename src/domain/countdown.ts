@@ -36,7 +36,7 @@ export interface ItemState {
 export interface OutageInput {
   startedAt: string;
   endedAt?: string | null;
-  /** User-entered indoor temperature (°F). Never estimated (see CLAUDE.md flagged issue 3). */
+  /** User-entered indoor temperature (°F). Never estimated from outdoor temperature: no cited source supports it (spec §11.3). */
   indoorTempF?: number | null;
   items: Record<string, ItemState>;
 }

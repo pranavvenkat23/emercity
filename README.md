@@ -101,7 +101,25 @@ firestore.rules Security rules (deployed, emulator-tested)
 
 ## Status
 
-See [`docs/PROGRESS.md`](docs/PROGRESS.md) for the status of every screen and system, and [`CLAUDE.md`](CLAUDE.md) for architecture decisions and known limitations.
+See [`docs/PROGRESS.md`](docs/PROGRESS.md) for the status of every screen and system.
+
+### Known limitations
+
+- Free Firebase Spark plan: no Cloud Functions, so alerts are checked only while the app is open (no background push), the Ask feature is off, and deleting a cloud account or household isn't available in the app.
+- Spanish covers menus only and hasn't been reviewed by a fluent speaker. Emergency steps, guides and countdown text are English-only on purpose (no machine translation of safety text).
+- Map: no search bar and no pharmacy or cooling-center layers. FEMA flood zones appear only when zoomed in (FEMA's own limit). Meeting points are set by location or address, not a draggable pin.
+- Pet and member photos aren't supported yet.
+- Apple and Google sign-in aren't configured.
+- Offline behavior is covered by unit tests and freshness labels but hasn't been tested by cutting the network on a device.
+- App icon and splash screen are placeholders.
+
+### Rules that need expert review
+
+- The medication fridge-holding time uses the 4-hour *food* rule and a 30-minutes-per-fridge-opening estimate. Neither has a cited medication source.
+- Cooler hold times have no source and must not ship until sourced.
+- Indoor temperature is never estimated from outdoor temperature (no source); the app uses a user-entered value, labeled as such.
+- Remote push on real iPhones and Critical Alerts need a paid Apple Developer account and Apple approval.
+- Medication storage rules must be re-verified product by product (for example, Levemir was discontinued in the U.S.).
 
 ## Data sources
 
@@ -109,7 +127,7 @@ Emercity uses public data from the National Weather Service, NOAA National Water
 
 ## How it was built
 
-Emercity was designed and directed by Pranav Venkateswaran. Development used [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, for much of the implementation; commits it helped write carry a `Co-Authored-By` line. The app itself contains no generative AI in any emergency decision.
+Emercity was designed and directed by Pranav Venkateswaran. Development used [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, for much of the implementation. The app itself contains no generative AI in any emergency decision.
 
 Built with React Native, Expo, TypeScript, Firebase, SQLite (SQLCipher), Zustand, MapLibre, Phosphor Icons and Jest.
 
