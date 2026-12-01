@@ -1,8 +1,12 @@
 # Emercity
 
+[![Congressional App Challenge: Winner, VA-10 (2026)](https://img.shields.io/badge/Congressional%20App%20Challenge-Winner%2C%20VA--10%20(2026)-1B3A5C)](https://www.congressionalappchallenge.us/)
+
 Emercity is a household emergency preparedness and response app for iPhone and Android, with plans that sync in real time across a family's phones. It knows who in a home is most at risk, for each hazard, at this address, right now, and tells the household what to do first, even with no signal.
 
 It is built for Loudoun County, Virginia, and works anywhere in the United States with national data.
+
+🏆 **Winner of the 2026 Congressional App Challenge for Virginia's 10th Congressional District (VA-10).**
 
 > **Safety notice.** Emercity's rules, emergency steps and guides have not been reviewed by a qualified professional. They are not medical advice. Always follow official instructions and call 911 in an emergency.
 
@@ -127,7 +131,7 @@ Emercity uses public data from the National Weather Service, NOAA National Water
 
 ## Credits
 
-Emercity was created by Pranav Venkateswaran, Siddarth Sankar, Akshay Chapuri and Siva Annand, juniors at Thomas Jefferson High School for Science and Technology (TJHSST).
+Emercity was created by Pranav Venkateswaran, Siddarth Sankar, Akshay Chapuri and Siva Annand, juniors at Thomas Jefferson High School for Science and Technology (TJHSST). It won the 2026 Congressional App Challenge for Virginia's 10th District.
 
 Built with React Native, Expo, TypeScript, Firebase, SQLite (SQLCipher), Zustand, MapLibre, Phosphor Icons and Jest.
 
