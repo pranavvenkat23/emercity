@@ -125,9 +125,9 @@ See [`docs/PROGRESS.md`](docs/PROGRESS.md) for the status of every screen and sy
 
 Emercity uses public data from the National Weather Service, NOAA National Water Prediction Service, FEMA, USGS, U.S. DOT, EPA, the U.S. Census Bureau, openFDA, Loudoun County GIS, and OpenStreetMap contributors (via OpenFreeMap). The full list with links is in the app under **Settings, Data sources and credits**.
 
-## How it was built
+## Credits
 
-Emercity was designed and directed by Pranav Venkateswaran. Development used [Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, for much of the implementation. The app itself contains no generative AI in any emergency decision.
+Emercity was created by Pranav Venkateswaran, Siddarth Sankar, Akshay Chapuri and Siva Annand, juniors at Thomas Jefferson High School for Science and Technology (TJHSST).
 
 Built with React Native, Expo, TypeScript, Firebase, SQLite (SQLCipher), Zustand, MapLibre, Phosphor Icons and Jest.
 
