@@ -57,6 +57,27 @@ describe('§8.6 worked example (demo household, winter-storm outage, 24°F)', ()
     expect(r.order[0].tier).toBe('critical');
   });
 
+  it('reports unset sleeping location and swimming as not checked in a flood', () => {
+    const ctx = { now: WINTER_CTX.now, activeAlertEvents: ['Flash Flood Warning'], floodZoneLevel: 'high' as const, streamDistanceFt: 100 };
+    const unset = { ...snap, members: snap.members.map((m) => ({ ...m, sleepsIn: null, canSwim: null })) };
+    const r = rankHousehold(unset, 'flood', ctx);
+    expect(r.unknowns).toEqual(expect.arrayContaining(['sleeping-location']));
+    // Answered: nothing left unchecked; a basement sleeper during a Flash Flood Warning is Critical (FLD-C2).
+    const set = { ...snap, members: snap.members.map((m, i) => ({ ...m, sleepsIn: i === 0 ? ('basement' as const) : ('upper-floor' as const), canSwim: true })) };
+    const r2 = rankHousehold(set, 'flood', ctx);
+    expect(r2.unknowns).not.toContain('sleeping-location');
+    expect(r2.unknowns).not.toContain('swim-ability');
+    expect(r2.order.find((s) => s.subjectId === set.members[0].id)!.tier).toBe('critical');
+  });
+
+  it('asks about swimming only for school-age children', () => {
+    const ctx = { now: WINTER_CTX.now, floodZoneLevel: 'low' as const, streamDistanceFt: 2000 };
+    const kid = { ...snap.members[0], id: 'kid', birthDate: '2018-05-01', role: 'child' as const, conditions: [], canSwim: null, sleepsIn: 'upper-floor' as const };
+    const others = snap.members.map((m) => ({ ...m, canSwim: null, sleepsIn: 'upper-floor' as const }));
+    expect(rankHousehold({ ...snap, members: [...others, kid] }, 'flood', ctx).unknowns).toContain('swim-ability');
+    expect(rankHousehold({ ...snap, members: others }, 'flood', ctx).unknowns).not.toContain('swim-ability');
+  });
+
   it('places Grandma #1 in an outage but lower in a fire (HH-02 example)', () => {
     const fire = rankHousehold(snap, 'fire', { now: new Date('2026-10-24T14:00:00') });
     const g = fire.order.find((s) => s.subjectId === DEMO_IDS.grandma)!;

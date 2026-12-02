@@ -58,7 +58,7 @@ export interface PriorityResult {
   hazard: Hazard;
   order: RankedSubject[];
   /** Inputs that were unknown, so cold/heat/flood rules could not be checked. */
-  unknowns: ('temperature' | 'heat-index' | 'flood-zone' | 'stream-distance')[];
+  unknowns: ('temperature' | 'heat-index' | 'flood-zone' | 'stream-distance' | 'sleeping-location' | 'swim-ability')[];
   computedAt: string;
 }
 

@@ -218,6 +218,13 @@ export function rankHousehold(
   if (hazard === 'flood' || hazard === 'hurricane') {
     if (!ctx.floodZoneLevel || ctx.floodZoneLevel === 'unknown') unknowns.push('flood-zone');
     if (ctx.streamDistanceFt == null) unknowns.push('stream-distance');
+    // Member details the flood rules read (FLD-C1, FLD-C2, FLD-U2). Left unset, those rules
+    // can't fire for that person, so say so instead of silently ranking them lower.
+    const people = snap.members.filter((m) => !m.archived);
+    if (people.some((m) => m.sleepsIn == null)) unknowns.push('sleeping-location');
+    if (people.some((m) => m.canSwim == null && !m.conditions.some((c) => c.type === 'cannot-swim') && memberFacts(m, snap.devices, snap.medications, ctx.now).band === 'child')) {
+      unknowns.push('swim-ability');
+    }
   }
 
   return { hazard, order, unknowns, computedAt };
