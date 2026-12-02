@@ -41,6 +41,10 @@ const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  // v2: hybrid clock of each queued edit (per-field last-writer-wins, §19.5).
+  `
+  ALTER TABLE sync_queue ADD COLUMN clock TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

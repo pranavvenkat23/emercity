@@ -32,6 +32,9 @@ export interface QueuedOp {
   op: 'upsert' | 'delete';
   fields: string | null;
   created_at: string;
+  op_id?: string;
+  /** Hybrid clock of the edit (see opClock); null for ops queued before clocks existed. */
+  clock?: string | null;
 }
 
 /**
@@ -46,8 +49,88 @@ export function pushWrite(op: QueuedOp, uid: string): { path: string; data: Reco
     return { path, data: { id: op.record_id, deletedAt: op.created_at, updatedAt: op.created_at, updatedBy: uid } };
   }
   const fields = (op.fields ? JSON.parse(op.fields) : {}) as Record<string, unknown>;
-  const data = Object.fromEntries(Object.entries(fields).filter(([k]) => !LOCAL_ONLY.has(k)));
+  const data = Object.fromEntries(Object.entries(fields).filter(([k]) => !LOCAL_ONLY.has(k) && k !== CLOCK_FIELD));
   return { path, data: stripUndefined({ ...data, id: op.record_id, updatedAt: op.created_at, updatedBy: uid }) };
+}
+
+// ───────── Per-field clocks (§19.5 last-writer-wins, by when the edit was made) ─────────
+
+/**
+ * Server-side map { field: clock } recording which edit last set each field.
+ * Without it, field updates were applied in the order they reached the
+ * server, so an edit made offline and pushed late overwrote a newer one.
+ */
+export const CLOCK_FIELD = '_clock';
+
+/**
+ * A stored clock this far ahead of the incoming edit is treated as invalid,
+ * so a phone with a wildly wrong clock (or a crafted value) cannot freeze a
+ * field. Honest clock differences are far smaller.
+ */
+export const MAX_CLOCK_AHEAD_MS = 24 * 3_600_000;
+
+/**
+ * Clock of a queued edit: hybrid time (never behind any clock this phone has
+ * seen, never behind its own previous edit) then the op id, so two edits
+ * never tie. Compared as strings: the ISO prefix sorts by time.
+ */
+export function opClock(op: Pick<QueuedOp, 'created_at' | 'op_id' | 'clock'>): string {
+  return op.clock ?? `${op.created_at}|${op.op_id ?? ''}`;
+}
+
+/** Milliseconds of a clock's time part (NaN if unreadable). */
+export const clockMs = (clock: string): number => Date.parse(clock.split('|')[0]);
+
+/**
+ * The part of a pushed write that should reach the server, given the
+ * server's current document. A field is written only if this edit is newer
+ * than the edit that last set it; each written field records this edit's
+ * clock. Step lists are always merged (§19.5), never replaced. Returns no
+ * fields when every field already holds a newer edit.
+ */
+export function clockedWrite(
+  current: Record<string, unknown> | undefined,
+  data: Record<string, unknown>,
+  clock: string,
+): { data: Record<string, unknown>; mergeFields: string[] } {
+  const stored = (current?.[CLOCK_FIELD] ?? {}) as Record<string, unknown>;
+  const limit = clockMs(clock) + MAX_CLOCK_AHEAD_MS;
+  const out: Record<string, unknown> = {};
+  const clocks: Record<string, string> = {};
+  const fields: string[] = [];
+  for (const [f, v] of Object.entries(data)) {
+    if (f === 'id' || f === CLOCK_FIELD) continue;
+    const prev = stored[f];
+    const newer = typeof prev !== 'string' || !(clockMs(prev) <= limit) || prev < clock;
+    if (f === 'stepsCompleted') {
+      out[f] = mergeSteps(current?.stepsCompleted as { stepId: string; at: string }[] | undefined, v as { stepId: string; at: string }[] | undefined);
+      fields.push(f);
+      if (newer) {
+        clocks[f] = clock;
+        fields.push(`${CLOCK_FIELD}.${f}`);
+      }
+      continue;
+    }
+    if (!newer) continue;
+    out[f] = v;
+    clocks[f] = clock;
+    fields.push(f, `${CLOCK_FIELD}.${f}`);
+  }
+  if (!fields.length) return { data: {}, mergeFields: [] };
+  return { data: { ...out, id: data.id, [CLOCK_FIELD]: clocks }, mergeFields: ['id', ...fields] };
+}
+
+/** Latest valid clock time in a server document, for advancing this phone's hybrid clock. */
+export function latestClockMs(doc: Record<string, unknown>, nowMs: number): number | null {
+  const stored = doc[CLOCK_FIELD];
+  if (!stored || typeof stored !== 'object') return null;
+  let best: number | null = null;
+  for (const c of Object.values(stored as Record<string, unknown>)) {
+    if (typeof c !== 'string') continue;
+    const t = clockMs(c);
+    if (Number.isFinite(t) && t <= nowMs + MAX_CLOCK_AHEAD_MS && (best == null || t > best)) best = t;
+  }
+  return best;
 }
 
 /** True if a push failure will never succeed by retrying (rules said no). */

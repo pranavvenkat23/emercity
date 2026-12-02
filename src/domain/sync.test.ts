@@ -1,4 +1,4 @@
-import { cloudPath, pushWrite, stripUndefined } from './sync';
+import { CLOCK_FIELD, clockedWrite, cloudPath, latestClockMs, opClock, pushWrite, stripUndefined } from './sync';
 
 describe('sync mapping (§19.4–19.5)', () => {
   it('maps records to the Firestore layout', () => {
@@ -47,5 +47,62 @@ describe('mergeSteps gives the same answer on every phone', () => {
   it('orders steps with equal times by step id', () => {
     const x = [{ stepId: 'b', at }, { stepId: 'a', at }];
     expect(mergeSteps(x, []).map((s) => s.stepId)).toEqual(['a', 'b']);
+  });
+});
+
+describe('per-field clocks (§19.5)', () => {
+  const c = (iso: string, id = 'x') => `${iso}|${id}`;
+  const T1 = '2026-12-01T10:00:00.000Z';
+  const T2 = '2026-12-01T10:05:00.000Z';
+
+  it('writes every field of a record the server has no clocks for', () => {
+    const w = clockedWrite(undefined, { id: 'm1', firstName: 'Mom', updatedAt: T1 }, c(T1));
+    expect(w.data).toEqual({ id: 'm1', firstName: 'Mom', updatedAt: T1, [CLOCK_FIELD]: { firstName: c(T1), updatedAt: c(T1) } });
+    expect(w.mergeFields).toEqual(['id', 'firstName', `${CLOCK_FIELD}.firstName`, 'updatedAt', `${CLOCK_FIELD}.updatedAt`]);
+  });
+
+  it('drops a field whose server value came from a newer edit, keeps the others', () => {
+    const server = { id: 'm1', firstName: 'Newer', notes: 'n', [CLOCK_FIELD]: { firstName: c(T2) } };
+    const w = clockedWrite(server, { id: 'm1', firstName: 'Older', notes: 'mine' }, c(T1));
+    expect(w.data).toEqual({ id: 'm1', notes: 'mine', [CLOCK_FIELD]: { notes: c(T1) } });
+  });
+
+  it('writes nothing when every field is newer on the server', () => {
+    const server = { id: 'm1', firstName: 'Newer', [CLOCK_FIELD]: { firstName: c(T2) } };
+    expect(clockedWrite(server, { id: 'm1', firstName: 'Older' }, c(T1))).toEqual({ data: {}, mergeFields: [] });
+  });
+
+  it('breaks an exact time tie by op id, the same way on every phone', () => {
+    const server = { id: 'm1', firstName: 'A', [CLOCK_FIELD]: { firstName: c(T1, 'a') } };
+    expect(clockedWrite(server, { id: 'm1', firstName: 'B' }, c(T1, 'b')).data.firstName).toBe('B');
+    expect(clockedWrite({ ...server, [CLOCK_FIELD]: { firstName: c(T1, 'b') } }, { id: 'm1', firstName: 'A' }, c(T1, 'a')).data).toEqual({});
+  });
+
+  it('ignores a stored clock more than a day ahead (a wrong or crafted clock cannot freeze a field)', () => {
+    const server = { id: 's1', quantityHave: 9, [CLOCK_FIELD]: { quantityHave: c('2099-01-01T00:00:00.000Z') } };
+    expect(clockedWrite(server, { id: 's1', quantityHave: 1 }, c(T1)).data.quantityHave).toBe(1);
+  });
+
+  it('always merges step lists, even from an older edit', () => {
+    const server = { id: 's', stepsCompleted: [{ stepId: 'a', at: T2 }], [CLOCK_FIELD]: { stepsCompleted: c(T2) } };
+    const w = clockedWrite(server, { id: 's', stepsCompleted: [{ stepId: 'b', at: T1 }] }, c(T1));
+    expect((w.data.stepsCompleted as { stepId: string }[]).map((s) => s.stepId)).toEqual(['b', 'a']);
+    expect(w.data[CLOCK_FIELD]).toEqual({});
+  });
+
+  it('never sends the clock map back as a field', () => {
+    const w = pushWrite({ collection: 'members', record_id: 'm1', household_id: 'h1', op: 'upsert', fields: JSON.stringify({ firstName: 'Mom', [CLOCK_FIELD]: { firstName: 'z' } }), created_at: T1 }, 'u1');
+    expect(w.data[CLOCK_FIELD]).toBeUndefined();
+  });
+
+  it('reads an op clock, falling back for ops queued before clocks existed', () => {
+    expect(opClock({ created_at: T1, op_id: 'o1', clock: c(T2, 'o1') })).toBe(c(T2, 'o1'));
+    expect(opClock({ created_at: T1, op_id: 'o1', clock: null })).toBe(c(T1, 'o1'));
+  });
+
+  it('finds the latest valid clock in a server document', () => {
+    const now = Date.parse(T2);
+    expect(latestClockMs({ [CLOCK_FIELD]: { a: c(T1), b: c(T2), z: c('2099-01-01T00:00:00.000Z') } }, now)).toBe(Date.parse(T2));
+    expect(latestClockMs({}, now)).toBeNull();
   });
 });

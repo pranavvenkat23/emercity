@@ -24,7 +24,7 @@ It is built for Loudoun County, Virginia, and works anywhere in the United State
 ## Architecture highlights
 
 - **Local-first and offline.** Every write lands in an encrypted SQLite database on the phone before anything touches the network, so the app works fully with no signal. The UI never waits on a request.
-- **Reliable sync.** For shared households, each write also adds an entry to a `sync_queue` table in the same database transaction. The queue drains to Firestore when a connection is available, so edits made offline are never lost.
+- **Reliable sync.** For shared households, each write also adds an entry to a `sync_queue` table in the same database transaction. The queue drains to Firestore when a connection is available, so edits made offline are never lost. Each edit carries a hybrid clock, and the server keeps a clock per field, so when two people change the same field the later edit wins, even if the earlier one reaches the server last.
 - **Real-time updates.** Household members' phones listen to Firestore and apply each other's changes as they arrive, including step check-offs during an active emergency.
 - **Deterministic safety logic.** The priority engine, countdowns and playbooks are pure, rule-based functions in `src/domain` with injectable clocks, covered by unit tests and fixture households.
 - **Locked-down data.** Firestore security rules limit each household's data to its members by role and are tested on the Firebase emulator.

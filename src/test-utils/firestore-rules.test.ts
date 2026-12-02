@@ -8,7 +8,8 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { deleteField, doc, getDoc, getDocs, collection, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { pushOp } from '@/services/push-op';
+import { type Firestore, deleteField, doc, getDoc, getDocs, collection, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 const d = host ? describe : describe.skip;
@@ -114,6 +115,27 @@ d('Firestore rules (§19.3)', () => {
     await assertFails(setDoc(doc(as('t'), `households/${H}`), promote, { mergeFields: Object.keys(promote) }));
     await assertFails(updateDoc(doc(as('t'), `households/${H}`), { 'roles.o': deleteField() }));
     await assertFails(updateDoc(doc(as('o'), `households/${H}`), { 'roles.o': deleteField() }));
+  });
+
+  // Edits are pushed in a transaction with per-field clocks (§19.5).
+  const push = (uid: string, o: Parameters<typeof pushOp>[1]) => pushOp(as(uid) as unknown as Firestore, o, uid);
+  const op = (collection: string, record_id: string, fields: Record<string, unknown>, at: string) => ({
+    collection, record_id, household_id: H, op: 'upsert' as const, fields: JSON.stringify(fields), created_at: at, op_id: `op-${at}`, clock: null,
+  });
+
+  it('clocked pushes pass the rules: creating a household, a teen check-off, and an adult edit', async () => {
+    await assertSucceeds(push('j', { ...op('households', 'h3', { id: 'h3', ownerUserId: 'j', roles: { j: 'owner' }, isDemo: false }, '2026-12-01T10:00:00.000Z'), household_id: 'h3' }));
+    await assertSucceeds(push('t', op('supplies', 's1', { quantityHave: 2 }, '2026-12-01T10:00:00.000Z')));
+    await assertFails(push('t', op('supplies', 's1', { name: 'Juice' }, '2026-12-01T10:00:01.000Z')));
+    await assertSucceeds(push('a', op('members', 'm1', { firstName: 'Nana' }, '2026-12-01T10:00:00.000Z')));
+    await assertFails(getDoc(doc(as('x'), `households/${H}`)));
+  });
+
+  it('a stale edit pushed late does not overwrite a newer one', async () => {
+    await push('a', op('members', 'm1', { firstName: 'Newer' }, '2026-12-01T10:05:00.000Z'));
+    await push('o', op('members', 'm1', { firstName: 'Older' }, '2026-12-01T10:00:00.000Z'));
+    const snap = await getDoc(doc(as('a'), `households/${H}/members/m1`));
+    expect(snap.data()?.firstName).toBe('Newer');
   });
 
   it('users read and write only their own profile', async () => {

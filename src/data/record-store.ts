@@ -1,6 +1,11 @@
 import type { HouseholdCollection, RecordMeta } from '@/models/types';
 
+import { latestClockMs } from '@/domain/sync';
+
 import type { SqlDriver } from './sql-driver';
+
+/** kv key: latest clock time (ms) this phone has issued or seen, for hybrid clocks. */
+export const KV_SYNC_CLOCK = 'sync.clock';
 
 export type StoredCollection = HouseholdCollection | 'households';
 
@@ -142,6 +147,7 @@ export class RecordStore {
       op: 'upsert' | 'delete';
       fields: string | null;
       created_at: string;
+      clock: string | null;
       attempts: number;
     }>('SELECT * FROM sync_queue ORDER BY seq LIMIT ?', [limit]);
   }
@@ -176,6 +182,7 @@ export class RecordStore {
    * Returns false when skipped.
    */
   async applyRemote<T extends RecordMeta>(collection: StoredCollection, householdId: string, record: T): Promise<boolean> {
+    await this.observeClock(latestClockMs(record as unknown as Record<string, unknown>, Date.now()));
     if (await this.hasPending(collection, record.id)) return false;
     const deletedAt = record.deletedAt ?? null;
     await this.db.run(
@@ -195,6 +202,34 @@ export class RecordStore {
     return row ? (JSON.parse(row.data) as T) : null;
   }
 
+  /**
+   * Hybrid clock (§19.5): the next edit's time is this phone's clock, but
+   * never earlier than any edit it has made or seen, so an edit made after
+   * seeing another phone's change always orders after it, even if this
+   * phone's clock is behind.
+   */
+  private async nextClockMs(physicalMs: number): Promise<number> {
+    const row = await this.db.first<{ value: string }>('SELECT value FROM kv WHERE key = ?', [KV_SYNC_CLOCK]);
+    const last = row ? Number(row.value) : NaN;
+    const t = Number.isFinite(last) && last >= physicalMs ? last + 1 : physicalMs;
+    await this.setClock(t);
+    return t;
+  }
+
+  private async observeClock(ms: number | null): Promise<void> {
+    if (ms == null) return;
+    const row = await this.db.first<{ value: string }>('SELECT value FROM kv WHERE key = ?', [KV_SYNC_CLOCK]);
+    const last = row ? Number(row.value) : NaN;
+    if (!Number.isFinite(last) || ms > last) await this.setClock(ms);
+  }
+
+  private async setClock(ms: number): Promise<void> {
+    await this.db.run(
+      'INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+      [KV_SYNC_CLOCK, String(ms)],
+    );
+  }
+
   private async enqueue(
     householdId: string,
     collection: StoredCollection,
@@ -205,10 +240,12 @@ export class RecordStore {
     opts: WriteOptions,
   ) {
     const opId = opts.newOpId ? opts.newOpId() : `${now}-${Math.random().toString(36).slice(2)}`;
+    const clockMs = await this.nextClockMs(Date.parse(now));
+    const clock = `${new Date(clockMs).toISOString()}|${opId}`;
     await this.db.run(
-      `INSERT INTO sync_queue (op_id, household_id, collection, record_id, op, fields, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [opId, householdId, collection, recordId, op, fields == null ? null : JSON.stringify(fields), now],
+      `INSERT INTO sync_queue (op_id, household_id, collection, record_id, op, fields, created_at, clock)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [opId, householdId, collection, recordId, op, fields == null ? null : JSON.stringify(fields), now, clock],
     );
   }
 }

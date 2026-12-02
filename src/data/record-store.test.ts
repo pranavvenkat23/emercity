@@ -4,7 +4,7 @@
 import type { Member } from '@/models/types';
 import { createNodeDriver } from '@/test-utils/node-driver';
 
-import { KeyValueStore, RecordStore } from './record-store';
+import { KeyValueStore, KV_SYNC_CLOCK, RecordStore } from './record-store';
 import { migrate, SCHEMA_VERSION } from './schema';
 import type { SqlDriver } from './sql-driver';
 
@@ -178,5 +178,30 @@ describe('sync helpers (§19.4)', () => {
     expect(await store.pendingSyncCount()).toBe(1);
     await store.ackOp(op.seq);
     expect(await store.pendingSyncCount()).toBe(0);
+  });
+});
+
+describe('hybrid clock for queued edits (§19.5)', () => {
+  const clockOf = async () => (await store.pendingOps()).map((o) => o.clock);
+
+  it('stamps each queued edit with a clock that never repeats or goes backwards', async () => {
+    await store.upsert('members', 'h1', member('m1', 'A'), opts(true));
+    await store.upsert('members', 'h1', member('m1', 'B'), opts(true));
+    await store.upsert('members', 'h1', member('m1', 'C'), opts(true, new Date(T0.getTime() - 60_000)));
+    const clocks = await clockOf();
+    expect(clocks).toEqual(['2026-10-24T12:00:00.000Z|op-1', '2026-10-24T12:00:00.001Z|op-2', '2026-10-24T12:00:00.002Z|op-3']);
+  });
+
+  it('orders an edit after any change this phone has seen, even if its own clock is behind', async () => {
+    await store.applyRemote('members', 'h1', { ...member('m1', 'Remote'), _clock: { firstName: '2026-10-24T12:10:00.000Z|r' } } as Member);
+    await store.upsert('members', 'h1', member('m1', 'Local'), opts(true));
+    expect(await clockOf()).toEqual(['2026-10-24T12:10:00.001Z|op-1']);
+    // The record keeps this phone's own time for display.
+    expect((await store.get<Member>('members', 'm1'))?.updatedAt).toBe(T0.toISOString());
+  });
+
+  it('does not queue clocks for unsynced writes', async () => {
+    await store.upsert('members', 'h1', member('m1', 'A'), opts(false));
+    expect(await new KeyValueStore(db).get(KV_SYNC_CLOCK)).toBeNull();
   });
 });

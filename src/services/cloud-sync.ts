@@ -1,12 +1,13 @@
-import { arrayUnion, collection, doc, getDoc, getDocs, onSnapshot, runTransaction, setDoc, type Firestore, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, setDoc, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import { useEffect } from 'react';
 
 import type { StoredCollection } from '@/data/record-store';
-import { cloudPath, isPermanentPushError, mergeSteps, pushWrite } from '@/domain/sync';
+import { cloudPath, isPermanentPushError } from '@/domain/sync';
 import { HOUSEHOLD_COLLECTIONS, type RecordMeta } from '@/models/types';
 import { useSession } from '@/stores/session-store';
 
 import { getDb } from './firebase';
+import { pushOp } from './push-op';
 
 /**
  * Cloud sync on the free Spark plan (§19.4, §21.3): the encrypted local
@@ -40,26 +41,8 @@ export async function flushQueue(): Promise<{ pushed: number; rejected: number }
       const ops = await local.records.pendingOps(50);
       if (!ops.length) break;
       for (const op of ops) {
-        const w = pushWrite(op, user.uid);
         try {
-          if (op.collection === 'sessions' && Array.isArray(w.data.stepsCompleted)) {
-            // Two phones can mark steps at once: merge, don't overwrite (§19.5).
-            await runTransaction(fs, async (tx) => {
-              const ref = doc(fs, w.path);
-              const cur = await tx.get(ref);
-              const steps = mergeSteps(cur.data()?.stepsCompleted as { stepId: string; at: string }[] | undefined, w.data.stepsCompleted as { stepId: string; at: string }[]);
-              const data = { ...w.data, stepsCompleted: steps };
-              tx.set(ref, data, { mergeFields: Object.keys(data) });
-            });
-          } else {
-            // mergeFields replaces each changed top-level field whole. (merge:
-            // true would deep-merge maps, so a key removed from `roles` would
-            // never be removed in the cloud.)
-            await setDoc(doc(fs, w.path), w.data, { mergeFields: Object.keys(w.data) });
-          }
-          if (op.collection === 'households') {
-            await setDoc(doc(fs, 'users', user.uid), { householdIds: arrayUnion(op.record_id) }, { merge: true });
-          }
+          await pushOp(fs, op, user.uid);
           await local.records.ackOp(op.seq);
           pushed++;
           await adoptServerCopy(fs, op.collection as StoredCollection, op.household_id, op.record_id);

@@ -34,7 +34,9 @@ service cloud.firestore {
     }
 
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
-    function onlyChanges(fields) { return changed().hasOnly(fields); }
+    // The per-field clock map (_clock, §19.5) changes with every edit, so it
+    // never counts against the fields a role may change.
+    function onlyChanges(fields) { return changed().difference(['_clock'].toSet()).hasOnly(fields); }
     function rolesChanged() { return request.resource.data.roles.diff(resource.data.roles).affectedKeys(); }
 
     // ── Users: each user reads/writes only their own profile ──
@@ -58,7 +60,9 @@ service cloud.firestore {
 
     // ── Household root ──
     match /households/{hid} {
-      allow read: if isMember(hid);
+      // Reading a household that does not exist yet reveals nothing; edits
+      // are pushed in a transaction that reads first, including the create.
+      allow read: if isMember(hid) || (signedIn() && resource == null);
 
       // Created by an adult who becomes its only owner (§19.1).
       allow create: if signedIn()
