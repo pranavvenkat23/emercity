@@ -137,7 +137,9 @@ export function medicationCountdown(
 
   // Too warm right now: unsafe immediately (§11.3).
   if (outage.indoorTempF != null && maxF != null && outage.indoorTempF > maxF && !st.movedToCoolerAt) {
-    return { ...base, state: 'unsafe', remainingMs: 0, totalMs: null, tier: med.isCritical ? 'critical' : 'standard', phase: 'Unsafe: move to cooler now', action: 'moved-to-cooler', unsafeAt: now.toISOString() };
+    // The verdict comes from the product's maximum temperature: cite that rule.
+    const ruleSource = rule ? { name: rule.sourceName, note: `keep below ${maxF}°F`, url: rule.sourceUrl } : base.source;
+    return { ...base, source: ruleSource, userEstimate: rule ? false : base.userEstimate, state: 'unsafe', remainingMs: 0, totalMs: null, tier: med.isCritical ? 'critical' : 'standard', phase: 'Unsafe: move to cooler now', action: 'moved-to-cooler', unsafeAt: now.toISOString() };
   }
 
   // Moved to a cooler: count down the user's own cooler estimate.
