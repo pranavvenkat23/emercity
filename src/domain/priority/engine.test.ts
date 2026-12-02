@@ -214,6 +214,22 @@ describe('same order on every phone', () => {
     expect(a.indexOf('c')).toBeLessThan(a.indexOf('d'));
   });
 
+  it('puts someone of unknown age after everyone of known age, so every stored order gives one result', () => {
+    const h = household({
+      people: [
+        { id: 'z', name: 'Zed', age: 50 },
+        { id: 'a', name: 'Ana', age: 25 },
+        { id: 's', name: 'Sam', age: 30 },
+      ],
+    });
+    h.members.find((m) => m.id === 's')!.birthDate = null;
+    const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    for (const p of perms) {
+      const order = rankHousehold({ ...h, members: p.map((i) => h.members[i]) }, 'outage', ctx).order.map((s) => s.subjectId);
+      expect(order).toEqual(['z', 'a', 's']);
+    }
+  });
+
   it('orders names by code point, not the phone language', () => {
     // localeCompare puts "Ängel" before "Zoe" in German but after it in Swedish.
     const order = rankHousehold(people, 'outage', ctx).order.map((s) => s.subjectId);

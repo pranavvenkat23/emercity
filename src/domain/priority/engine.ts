@@ -88,9 +88,21 @@ function compare(a: Scored, b: Scored): number {
   if (a.score !== b.score) return b.score - a.score;
   if (a.needsHelp !== b.needsHelp) return a.needsHelp ? -1 : 1;
   if (a.isChild !== b.isChild) return a.isChild ? -1 : 1;
-  if (a.isChild && b.isChild && a.age != null && b.age != null && a.age !== b.age) return a.age - b.age;
-  if (!a.isChild && !b.isChild && a.age != null && b.age != null && a.age !== b.age) return b.age - a.age;
+  // Youngest child first, then oldest adult. Someone whose age is unknown goes after everyone
+  // whose age is known. Comparing ages only when both were known made the order circular
+  // (Zed before Ana by age, Ana before Sam and Sam before Zed by name), so the order records
+  // happened to be stored in picked the result, and two phones could disagree.
+  const byAge = ageOrder(a.age, b.age, a.isChild && b.isChild ? 'younger-first' : 'older-first');
+  if (byAge) return byAge;
   return nameOrder(a.name, b.name) || codeOrder(a.subjectId, b.subjectId);
+}
+
+const knownAge = (x: number | null): x is number => x != null && Number.isFinite(x);
+
+function ageOrder(a: number | null, b: number | null, dir: 'younger-first' | 'older-first'): number {
+  if (knownAge(a) !== knownAge(b)) return knownAge(a) ? -1 : 1;
+  if (!knownAge(a) || !knownAge(b) || a === b) return 0;
+  return dir === 'younger-first' ? a - b : b - a;
 }
 
 /**
