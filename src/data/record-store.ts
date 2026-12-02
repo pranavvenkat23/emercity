@@ -163,16 +163,20 @@ export class RecordStore {
   }
 
   /**
-   * Applies a change that came from the cloud (another phone). Never queued
-   * (it's already in the cloud). Skipped while this phone has unpushed
-   * changes to the same record, so a local edit isn't overwritten before it
-   * reaches the server; the server's merged copy arrives after the push.
-   * Returns false when skipped or older than the local copy.
+   * Applies the server's copy of a record (another phone's change, or the
+   * merged result of this phone's push). Never queued (it's already in the
+   * cloud). Skipped while this phone has unpushed changes to the same
+   * record, so a local edit isn't overwritten before it reaches the server;
+   * the server's merged copy is applied after the push.
+   *
+   * The server copy is applied as-is, without comparing timestamps: it is
+   * the merge of every phone's field changes, while a record's updatedAt
+   * only says when one phone last touched one field, by that phone's clock.
+   * Comparing them dropped other people's changes (see sync tests).
+   * Returns false when skipped.
    */
   async applyRemote<T extends RecordMeta>(collection: StoredCollection, householdId: string, record: T): Promise<boolean> {
     if (await this.hasPending(collection, record.id)) return false;
-    const local = await this.db.first<{ updated_at: string }>('SELECT updated_at FROM records WHERE collection = ? AND id = ?', [collection, record.id]);
-    if (local && record.updatedAt && local.updated_at > record.updatedAt) return false;
     const deletedAt = record.deletedAt ?? null;
     await this.db.run(
       `INSERT INTO records (collection, id, household_id, data, updated_at, deleted_at)

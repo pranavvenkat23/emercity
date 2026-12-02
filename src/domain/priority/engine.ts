@@ -90,8 +90,19 @@ function compare(a: Scored, b: Scored): number {
   if (a.isChild !== b.isChild) return a.isChild ? -1 : 1;
   if (a.isChild && b.isChild && a.age != null && b.age != null && a.age !== b.age) return a.age - b.age;
   if (!a.isChild && !b.isChild && a.age != null && b.age != null && a.age !== b.age) return b.age - a.age;
-  return a.name.localeCompare(b.name);
+  return nameOrder(a.name, b.name) || codeOrder(a.subjectId, b.subjectId);
 }
+
+/**
+ * Alphabetical tie-break that gives the same answer on every phone: compares
+ * case-folded, normalized names by code point instead of the phone's locale
+ * rules (Swedish and German, for example, sort "Ä" differently).
+ */
+export function nameOrder(a: string, b: string): number {
+  return codeOrder(a.normalize('NFC').toLowerCase(), b.normalize('NFC').toLowerCase()) || codeOrder(a, b);
+}
+
+const codeOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * §8.8 pins: move one place within the tier. Crossing out of the Critical
@@ -245,7 +256,7 @@ export function mergeOrders(results: PriorityResult[]): RankedSubject[] {
       tierIndex(a.tier) - tierIndex(b.tier) ||
       (a.subjectType === b.subjectType ? 0 : a.subjectType === 'member' ? -1 : 1) ||
       b.score - a.score ||
-      a.subjectId.localeCompare(b.subjectId),
+      codeOrder(a.subjectId, b.subjectId),
   );
   return merged.map((s, i) => ({ ...s, rank: i + 1 }));
 }

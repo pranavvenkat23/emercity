@@ -223,6 +223,12 @@ export interface Household extends RecordMeta {
   sharedOutage?: { startedAt: ISODateTime; endedAt: ISODateTime | null } | null;
   /** §9.3 winter rule input: rural home or long driveway (user flag). */
   ruralOrLongDriveway?: boolean;
+  /**
+   * IANA time zone of the home (e.g. "America/New_York"), saved when the
+   * household is created. Rules about the time of day (FIR-C3) use the
+   * home's clock so every phone in the household agrees, wherever it is.
+   */
+  timeZone?: string | null;
 }
 
 export interface Condition {

@@ -466,5 +466,15 @@ export function newHousehold(address: Address, home: HomeAnswers, ids: { id: str
     roles: ids.ownerUserId ? { [ids.ownerUserId]: 'owner' } : {},
     isDemo: false,
     defaultHazard: null,
+    timeZone: deviceTimeZone(),
   };
+}
+
+/** The phone's IANA time zone, or null if the platform doesn't report one. */
+export function deviceTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
 }

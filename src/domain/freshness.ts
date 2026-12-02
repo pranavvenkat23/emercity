@@ -12,10 +12,19 @@ export type FreshnessKind = keyof typeof FRESHNESS_WINDOW_MS;
 
 export type FreshnessState = 'fresh' | 'stale' | 'never';
 
+/** Clock jitter allowed before a fetch time "from the future" stops counting as fresh. */
+export const FUTURE_TOLERANCE_MS = 60_000;
+
+/**
+ * Fresh only if fetched within the window. A fetch time more than a minute
+ * in the future means this phone's clock moved backwards, so the age is
+ * unknown: treat it as stale (never as "All clear").
+ */
 export function freshness(kind: FreshnessKind, fetchedAt: string | null, now: Date): FreshnessState {
   if (!fetchedAt) return 'never';
   const age = now.getTime() - new Date(fetchedAt).getTime();
   if (Number.isNaN(age)) return 'never';
+  if (age < -FUTURE_TOLERANCE_MS) return 'stale';
   return age > FRESHNESS_WINDOW_MS[kind] ? 'stale' : 'fresh';
 }
 

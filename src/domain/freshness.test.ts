@@ -18,6 +18,16 @@ describe('freshness windows (§21.4)', () => {
   });
 });
 
+describe('clock moved backwards', () => {
+  const now = new Date('2026-10-24T12:00:00Z');
+  it('allows a minute of jitter', () => {
+    expect(freshness('alerts', '2026-10-24T12:00:30Z', now)).toBe('fresh');
+  });
+  it('never calls a fetch from the future fresh', () => {
+    expect(freshness('alerts', '2026-10-25T12:00:00Z', now)).toBe('stale');
+  });
+});
+
 describe('formatAge', () => {
   it.each([
     [10_000, 'just now'],

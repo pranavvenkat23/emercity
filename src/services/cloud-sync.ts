@@ -1,8 +1,8 @@
-import { arrayUnion, collection, doc, getDoc, getDocs, onSnapshot, runTransaction, setDoc, type Unsubscribe } from 'firebase/firestore';
+import { arrayUnion, collection, doc, getDoc, getDocs, onSnapshot, runTransaction, setDoc, type Firestore, type Unsubscribe } from 'firebase/firestore';
 import { useEffect } from 'react';
 
 import type { StoredCollection } from '@/data/record-store';
-import { isPermanentPushError, mergeSteps, pushWrite } from '@/domain/sync';
+import { cloudPath, isPermanentPushError, mergeSteps, pushWrite } from '@/domain/sync';
 import { HOUSEHOLD_COLLECTIONS, type RecordMeta } from '@/models/types';
 import { useSession } from '@/stores/session-store';
 
@@ -62,6 +62,7 @@ export async function flushQueue(): Promise<{ pushed: number; rejected: number }
           }
           await local.records.ackOp(op.seq);
           pushed++;
+          await adoptServerCopy(fs, op.collection as StoredCollection, op.household_id, op.record_id);
         } catch (e) {
           const code = errCode(e);
           await local.records.failOp(op.seq, code ?? String(e));
@@ -87,6 +88,21 @@ export async function flushQueue(): Promise<{ pushed: number; rejected: number }
 }
 
 type Remote = RecordMeta & Record<string, unknown>;
+
+/**
+ * After a push is acknowledged, read the server's merged copy back: it can
+ * hold other members' changes that arrived while this record was pending
+ * (and were skipped then). Best effort: if the read fails, the listener or
+ * the next reconnect brings the copy.
+ */
+async function adoptServerCopy(fs: Firestore, coll: StoredCollection, householdId: string, id: string): Promise<void> {
+  try {
+    const snap = await getDoc(doc(fs, cloudPath(coll, householdId, id)));
+    if (snap.exists()) await applyAll(householdId, coll, [{ ...(snap.data() as Remote), id }]);
+  } catch {
+    // Offline again or permission change: nothing to adopt now.
+  }
+}
 
 async function applyAll(householdId: string, coll: StoredCollection, docs: Remote[]): Promise<number> {
   const local = useSession.getState().db;
@@ -143,8 +159,12 @@ function listen(householdId: string): Unsubscribe {
     }, () => {}),
     ...HOUSEHOLD_COLLECTIONS.map((c) =>
       onSnapshot(collection(fs, 'households', householdId, c), async (snap) => {
-        if (snap.metadata.hasPendingWrites) return;
-        const changed = snap.docChanges().filter((ch) => ch.type !== 'removed').map((ch) => ({ ...(ch.doc.data() as Remote), id: ch.doc.id }));
+        // Skip only documents carrying this phone's own unconfirmed write. Skipping the
+        // whole snapshot dropped other members' changes in it for good (changes are deltas).
+        const changed = snap
+          .docChanges()
+          .filter((ch) => ch.type !== 'removed' && !ch.doc.metadata.hasPendingWrites)
+          .map((ch) => ({ ...(ch.doc.data() as Remote), id: ch.doc.id }));
         if (changed.length && (await applyAll(householdId, c, changed))) reloadSoon();
       }, () => {}),
     ),

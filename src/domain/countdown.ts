@@ -169,6 +169,8 @@ export function medicationCountdown(
     const endsAt = new Date(new Date(outage.startedAt).getTime() + hold).toISOString();
     return {
       ...base,
+      // The time shown is the fridge food rule, not a limit for this medicine: cite it as such.
+      source: { name: FOOD_RULES.sourceName, note: 'fridge food rule; no limit on file for this medicine', url: FOOD_RULES.sourceUrl },
       state: remaining <= 0 ? 'no-data' : 'running',
       remainingMs: remaining > 0 ? remaining : null,
       totalMs: hold,

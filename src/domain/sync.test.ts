@@ -36,3 +36,16 @@ describe('mergeSteps (§19.5)', () => {
     expect(mergeSteps(undefined, mine)).toHaveLength(2);
   });
 });
+
+describe('mergeSteps gives the same answer on every phone', () => {
+  const at = '2026-10-24T18:00:00.000Z';
+  const a = [{ stepId: 's1', at, status: 'done' as const, byMemberId: 'm0' }];
+  const b = [{ stepId: 's1', at, status: 'done' as const, byMemberId: 'm1' }];
+  it('breaks an exact timestamp tie the same way in either merge order', () => {
+    expect(mergeSteps(a, b)).toEqual(mergeSteps(b, a));
+  });
+  it('orders steps with equal times by step id', () => {
+    const x = [{ stepId: 'b', at }, { stepId: 'a', at }];
+    expect(mergeSteps(x, []).map((s) => s.stepId)).toEqual(['a', 'b']);
+  });
+});

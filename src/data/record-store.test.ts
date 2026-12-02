@@ -155,12 +155,20 @@ describe('sync helpers (§19.4)', () => {
     expect((await store.get<Member>('members', 'm1'))?.firstName).toBe('Local');
   });
 
-  it('ignores remote copies older than the local one, and applies remote soft deletes', async () => {
+  it('applies the server copy even when this phone touched the record later (no clock comparison)', async () => {
+    // This phone renamed m2 at 12:00; another phone changed a different field at 11:00 and the
+    // server merged both. The merged copy carries the older timestamp but must still win.
     await store.upsert('members', 'h1', member('m2', 'New'), opts(false, new Date('2026-10-24T12:00:00Z')));
-    expect(await store.applyRemote('members', 'h1', { ...member('m2', 'Old'), updatedAt: '2026-10-01T00:00:00.000Z' })).toBe(false);
-    await store.applyRemote('members', 'h1', { ...member('m2', 'New'), updatedAt: '2026-10-25T00:00:00.000Z', deletedAt: '2026-10-25T00:00:00.000Z' });
-    expect(await store.get('members', 'm2')).toBeNull();
-    expect((await store.getAny<Member>('members', 'm2'))?.deletedAt).toBeTruthy();
+    const merged = { ...member('m2', 'New'), sleepsIn: 'basement' as const, updatedAt: '2026-10-24T11:00:00.000Z' };
+    expect(await store.applyRemote('members', 'h1', merged)).toBe(true);
+    expect((await store.get<Member>('members', 'm2'))?.sleepsIn).toBe('basement');
+  });
+
+  it('applies remote soft deletes', async () => {
+    await store.upsert('members', 'h1', member('m4', 'Kid'), opts(false));
+    await store.applyRemote('members', 'h1', { ...member('m4', 'Kid'), updatedAt: '2026-10-25T00:00:00.000Z', deletedAt: '2026-10-25T00:00:00.000Z' });
+    expect(await store.get('members', 'm4')).toBeNull();
+    expect((await store.getAny<Member>('members', 'm4'))?.deletedAt).toBeTruthy();
   });
 
   it('acks and fails ops', async () => {

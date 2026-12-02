@@ -174,3 +174,37 @@ describe('topTierAcrossHazards (HH-01 ring)', () => {
     expect(tiers.get(DEMO_IDS.biscuit)).toBe('important');
   });
 });
+
+describe('same order on every phone', () => {
+  const people = household({
+    people: [
+      { id: 'a', name: 'Zoe', age: 40 },
+      { id: 'b', name: 'Ängel', age: 40 },
+      { id: 'c', name: 'Sam', age: 40 },
+      { id: 'd', name: 'Sam', age: 40 },
+    ],
+  });
+  const ctx: PriorityContext = { now: FIXTURE_NOW };
+
+  it('breaks name ties by id, so stored record order never matters', () => {
+    const a = rankHousehold(people, 'outage', ctx).order.map((s) => s.subjectId);
+    const b = rankHousehold({ ...people, members: [...people.members].reverse() }, 'outage', ctx).order.map((s) => s.subjectId);
+    expect(b).toEqual(a);
+    expect(a.indexOf('c')).toBeLessThan(a.indexOf('d'));
+  });
+
+  it('orders names by code point, not the phone language', () => {
+    // localeCompare puts "Ängel" before "Zoe" in German but after it in Swedish.
+    const order = rankHousehold(people, 'outage', ctx).order.map((s) => s.subjectId);
+    expect(order.indexOf('a')).toBeLessThan(order.indexOf('b'));
+  });
+
+  it('decides "night" (FIR-C3) by the home time zone', () => {
+    const deaf = household({ people: [{ id: 'h', age: 40, conditions: ['hearing-loss'] }] }, { timeZone: 'America/New_York' });
+    // 03:00 UTC is 11 PM in New York (night), whatever zone this phone is in.
+    const r = rankHousehold(deaf, 'fire', { now: new Date('2026-10-24T03:00:00Z') });
+    expect(r.order[0].ruleIds).toContain('FIR-C3');
+    // 18:00 UTC is 2 PM in New York (day).
+    expect(rankHousehold(deaf, 'fire', { now: new Date('2026-10-24T18:00:00Z') }).order[0].ruleIds).not.toContain('FIR-C3');
+  });
+});

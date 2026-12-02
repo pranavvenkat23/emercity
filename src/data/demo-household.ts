@@ -77,6 +77,7 @@ export function buildDemoHousehold(): HouseholdSnapshot {
     roles: {},
     isDemo: true,
     defaultHazard: null,
+    timeZone: 'America/New_York',
   };
 
   const members: Member[] = [

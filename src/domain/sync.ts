@@ -65,7 +65,18 @@ export function mergeSteps<T extends { stepId: string; at: string }>(a: T[] | un
   const best = new Map<string, T>();
   for (const s of [...(a ?? []), ...(b ?? [])]) {
     const prev = best.get(s.stepId);
-    if (!prev || s.at < prev.at) best.set(s.stepId, s);
+    if (!prev || earlier(s, prev)) best.set(s.stepId, s);
   }
-  return [...best.values()].sort((x, y) => x.at.localeCompare(y.at));
+  return [...best.values()].sort((x, y) => cmp(x.at, y.at) || cmp(x.stepId, y.stepId));
 }
+
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Earliest timestamp wins; an exact tie is broken by content so every phone picks the same entry. */
+function earlier<T extends { at: string }>(s: T, prev: T): boolean {
+  if (s.at !== prev.at) return s.at < prev.at;
+  return canonical(s) < canonical(prev);
+}
+
+/** JSON with sorted keys, so two phones that built the same entry differently compare equal. */
+const canonical = (x: object) => JSON.stringify(x, Object.keys(x).sort());
