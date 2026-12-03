@@ -244,4 +244,18 @@ describe('same order on every phone', () => {
     // 18:00 UTC is 2 PM in New York (day).
     expect(rankHousehold(deaf, 'fire', { now: new Date('2026-10-24T18:00:00Z') }).order[0].ruleIds).not.toContain('FIR-C3');
   });
+
+  it('counts it as night (FIR-C3) when the home has no usable saved time zone, so no phone clock decides', () => {
+    // Homes saved before the zone was stored have none. Using each phone's own clock let a relative's
+    // phone where it was daytime rank a member with hearing loss lower than the phones where it was night.
+    for (const timeZone of [undefined, null, 'Not/AZone']) {
+      const deaf = household({ people: [{ id: 'h', age: 40, conditions: ['hearing-loss'] }] }, { timeZone });
+      for (const now of ['2026-10-24T18:00:00Z', '2026-10-24T03:00:00Z', '2026-10-24T09:30:00Z']) {
+        const top = rankHousehold(deaf, 'fire', { now: new Date(now) }).order[0];
+        expect(top.ruleIds).toContain('FIR-C3');
+        expect(top.tier).toBe('critical');
+        expect(top.reasons.join(' ')).toMatch(/time zone not set/);
+      }
+    }
+  });
 });

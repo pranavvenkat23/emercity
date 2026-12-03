@@ -204,23 +204,26 @@ export const FLOOD_PET_RULES: PetRule[] = [() => fire('FLD-I2', 'important', 'Ne
 
 // ───────── Fire ─────────
 
-/** Hour of day (0-23) at the home: its saved time zone, else this phone's. */
-export function homeHour(now: Date, timeZone: string | null | undefined): number {
-  if (timeZone) {
-    try {
-      const h = Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now));
-      if (Number.isInteger(h)) return h % 24;
-    } catch {
-      // Unknown zone name: fall back to the phone's clock.
-    }
+/**
+ * Hour of day (0-23) at the home, in its saved time zone. null when no zone is saved (homes
+ * created before the zone was stored) or the saved name isn't one this phone recognizes.
+ * Never this phone's own clock: family members' phones can be in different zones, and the
+ * ranking must be the same on all of them.
+ */
+export function homeHour(now: Date, timeZone: string | null | undefined): number | null {
+  if (!timeZone) return null;
+  try {
+    const h = Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(now));
+    return Number.isInteger(h) ? h % 24 : null;
+  } catch {
+    return null;
   }
-  return now.getHours();
 }
 
-/** 9 PM – 7 AM at the home (FIR-C3). */
+/** 9 PM – 7 AM at the home (FIR-C3). An unknown hour counts as night, the protective case. */
 export function isNight(now: Date, timeZone?: string | null): boolean {
   const h = homeHour(now, timeZone);
-  return h >= 21 || h < 7;
+  return h == null || h >= 21 || h < 7;
 }
 
 export const FIRE_RULES: Rule[] = [
@@ -229,8 +232,12 @@ export const FIRE_RULES: Rule[] = [
       ? fire('FIR-C1', 'critical', "Can't get out alone")
       : null,
   (f) => (usesOxygen(f) ? fire('FIR-C2', 'critical', 'Uses home oxygen (fire spreads faster)') : null),
-  (f, h, ctx) =>
-    has(f, 'hearing-loss') && isNight(ctx.now, h.timeZone) ? fire('FIR-C3', 'critical', 'May not hear a smoke alarm while asleep') : null,
+  (f, h, ctx) => {
+    if (!has(f, 'hearing-loss') || !isNight(ctx.now, h.timeZone)) return null;
+    return homeHour(ctx.now, h.timeZone) == null
+      ? fire('FIR-C3', 'critical', 'May not hear a smoke alarm while asleep (home time zone not set, so counted as night)')
+      : fire('FIR-C3', 'critical', 'May not hear a smoke alarm while asleep');
+  },
   (f) =>
     has(f, 'cognitive-dementia', 'cognitive-intellectual', 'cognitive-autism')
       ? fire('FIR-C4', 'critical', 'May hide, freeze, or go back inside')

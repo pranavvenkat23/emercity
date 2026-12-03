@@ -16,7 +16,11 @@ interface Fixture {
   expect: [string, Tier][];
 }
 
-const NIGHT = new Date('2026-10-24T23:30:00'); // local 11:30 PM
+// Fire's night rule (FIR-C3) reads the home's saved time zone, so these fixtures save one and use
+// instants that are night or day there, whatever zone the test machine is in.
+const HOME = { timeZone: 'America/New_York' };
+const NIGHT = new Date('2026-10-25T03:30:00Z'); // 11:30 PM in New York
+const DAY = new Date('2026-10-24T18:00:00Z'); // 2 PM in New York
 
 const FIXTURES: Fixture[] = [
   // ───── Outage ─────
@@ -269,7 +273,7 @@ const FIXTURES: Fixture[] = [
     name: '27. Fire at night: Deaf teen Critical (FIR-C3); autistic child Critical (FIR-C4)',
     snap: household({
       people: [{ id: 'deaf', age: 16, conditions: ['hearing-loss'] }, { id: 'aut', age: 10, conditions: ['cognitive-autism'] }, { id: 'dad', age: 45 }],
-    }),
+    }, HOME),
     hazard: 'fire',
     ctx: { now: NIGHT },
     expect: [['aut', 'critical'], ['deaf', 'critical'], ['dad', 'standard']],
@@ -278,8 +282,9 @@ const FIXTURES: Fixture[] = [
     name: '28. Fire by day: Deaf member not Critical; dementia Critical (FIR-C4); toddler Critical (FIR-C1)',
     snap: household({
       people: [{ id: 'deaf', age: 40, conditions: ['hearing-loss'] }, { id: 'dem', age: 77, conditions: ['cognitive-dementia'] }, { id: 'tod', age: 2 }],
-    }),
+    }, HOME),
     hazard: 'fire',
+    ctx: { now: DAY },
     expect: [['dem', 'critical'], ['tod', 'critical'], ['deaf', 'standard']],
   },
   {
@@ -437,7 +442,7 @@ const FIXTURES: Fixture[] = [
     snap: household({
       people: [{ id: 'o2', age: 60 }, { id: 'deaf', age: 75, conditions: ['hearing-loss'] }, { id: 'kid', age: 10, conditions: ['respiratory-asthma'] }],
       devices: [{ id: 'c', member: 'o2', type: 'oxygen-concentrator', lifeSustaining: true, batteryMin: 300 }],
-    }),
+    }, HOME),
     hazard: 'fire',
     ctx: { now: NIGHT },
     // o2 250 (backup 5 h) > deaf 140 (65–79 +100, U +40); kid 130 (2 U +80, child +50)
